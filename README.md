@@ -2,7 +2,7 @@
 
 SITTA (Sistem Informasi Tracking & Asset) adalah sebuah *prototype* aplikasi *Single Page Application* (SPA) yang dikembangkan untuk mempermudah manajemen stok bahan ajar dan pelacakan *Delivery Order* (DO). Proyek ini dibangun menggunakan arsitektur *Component-Based* dengan kerangka kerja **Vue.js**.
 
-**Live Preview:** [Klik di sini untuk mencoba aplikasi](https://rsalwaa.github.io/sitta-ut-prototype)
+**Live Preview:** [Klik di sini untuk mencoba aplikasi](https://rsalwaa.github.io/sitta-ut-project/)
 
 ---
 
