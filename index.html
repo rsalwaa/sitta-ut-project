@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <title>SITTA Vue Components - UT</title>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/vue@2/dist/vue.js"></script>
+</head>
+<body>
+    <!-- ROOT VUE APP -->
+    <div id="app" class="dashboard-content">
+        <nav class="navbar" style="margin-bottom: 20px;">
+            <div class="nav-brand">SITTA App</div>
+            <ul class="nav-menu">
+                <!-- Routing menggunakan tab state -->
+                <li><button class="btn-text" @click="tab = 'stok'" :style="tab === 'stok' ? 'font-weight:bold; color:white;' : 'color:#ccc;'">Stok Bahan Ajar</button></li>
+                <li><button class="btn-text" @click="tab = 'tracking'" :style="tab === 'tracking' ? 'font-weight:bold; color:white;' : 'color:#ccc;'">Tracking DO</button></li>
+            </ul>
+        </nav>
+
+        <!-- AREA KOMPONEN (Dirender sesuai tab yang aktif) -->
+        <section v-if="loading" style="text-align: center; margin-top: 50px;">
+            <h3>Loading data...</h3>
+        </section>
+        
+        <section v-else>
+            <div v-show="tab === 'stok'">
+                <!-- Panggil custom element kebab-case -->
+                <ba-stock-table :items="state.stok" :upbjj-list="state.upbjjList" :kategori-list="state.kategoriList"></ba-stock-table>
+            </div>
+            
+            <div v-show="tab === 'tracking'">
+                <do-tracking :data="state.tracking" :paket-list="state.paket" :ekspedisi-list="state.pengirimanList"></do-tracking>
+            </div>
+        </section>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TEMPLATE COMPONENT 1: STOCK TABLE          -->
+    <!-- ========================================== -->
+    <template id="tpl-stock">
+        <div>
+            <h2>Data Stok Bahan Ajar</h2>
+            
+            <!-- FILTER & SORTING -->
+            <div class="card search-card">
+                <div class="input-row">
+                    <select v-model="filter.upbjj">
+                        <option value="">-- Semua UPBJJ --</option>
+                        <option v-for="u in upbjjList" :value="u">{{ u }}</option>
+                    </select>
+                    <!-- Muncul jika UPBJJ dipilih (Dependent Option) -->
+                    <select v-show="filter.upbjj" v-model="filter.kategori">
+                        <option value="">-- Semua Kategori --</option>
+                        <option v-for="k in kategoriList" :value="k">{{ k }}</option>
+                    </select>
+                    <label>
+                        <input type="checkbox" v-model="filter.warning"> Tampilkan Re-order (Qty < Safety / 0)
+                    </label>
+                </div>
+                <div class="input-row" style="margin-top:10px;">
+                    <select v-model="filter.sortBy">
+                        <option value="">-- Urutkan --</option>
+                        <option value="judul">Judul</option>
+                        <option value="stock">Stok Terendah</option>
+                        <option value="harga">Harga</option>
+                    </select>
+                    <button class="btn-text" @click="resetFilter">Reset Filter</button>
+                </div>
+            </div>
+
+            <!-- TABEL STOK -->
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Kode & Judul</th>
+                            <th>Kategori</th>
+                            <th>UPBJJ</th>
+                            <th>Harga</th>
+                            <th>Qty</th>
+                            <th>Safety</th>
+                            <th>Status (Hover Me)</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <!-- Menggunakan index berbasis angka (zero-based) -->
+                        <tr v-for="(item, index) in filteredItems" :key="item.kode">
+                            <td><strong>{{ item.kode }}</strong><br>{{ item.judul }}</td>
+                            <td>{{ item.kategori }}</td>
+                            <td>{{ item.upbjj }}</td>
+                            <!-- Menerapkan Vue Filter Global -->
+                            <td>{{ item.harga | currencyIDR }}</td>
+                            <td>{{ item.qty | formatBuah }}</td>
+                            <td>{{ item.safety | formatBuah }}</td>
+                            
+                            <!-- Tooltip Hover & Conditional Status -->
+                            <td class="tooltip-container">
+                                <span v-if="item.qty === 0" style="color:red; font-weight:bold;">⚠️ Kosong</span>
+                                <span v-else-if="item.qty < item.safety" style="color:orange; font-weight:bold;">⏳ Menipis</span>
+                                <span v-else style="color:green; font-weight:bold;">✅ Aman</span>
+                                
+                                <!-- Tooltip HTML -->
+                                <div class="tooltip-box" v-html="item.catatanHTML"></div>
+                            </td>
+                            
+                           <td>
+                                <button @click="editData(item)" class="btn-text">Edit</button> | 
+                                <button @click="hapusData(item)" class="btn-text" style="color:red;">Hapus</button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <!-- FORM TAMBAH / EDIT DATA (Event Keyboard Enter) -->
+            <div class="card form-tambah-stok">
+                <h3 v-if="!isEditMode">Tambah Data Baru (Tekan Enter untuk simpan)</h3>
+                <h3 v-else>Update Data (Tekan Enter untuk simpan)</h3>
+                
+                <div class="input-row">
+                    <input type="text" v-model="form.kode" placeholder="Kode" @keyup.enter="simpanData">
+                    <input type="text" v-model="form.judul" placeholder="Judul" @keyup.enter="simpanData">
+                    <select v-model="form.upbjj" @keyup.enter="simpanData">
+                        <option value="" disabled>Pilih UPBJJ</option>
+                        <option v-for="u in upbjjList" :value="u">{{ u }}</option>
+                    </select>
+                </div>
+                <div class="input-row" style="margin-top:10px;">
+                    <input type="number" v-model.number="form.harga" placeholder="Harga" @keyup.enter="simpanData">
+                    <input type="number" v-model.number="form.qty" placeholder="Qty" @keyup.enter="simpanData">
+                    <input type="number" v-model.number="form.safety" placeholder="Safety" @keyup.enter="simpanData">
+                </div>
+                <div class="input-row" style="margin-top:10px;">
+                    <input type="text" v-model="form.catatanHTML" placeholder="Catatan HTML (opsional)" @keyup.enter="simpanData">
+                    <button @click="simpanData" class="btn-primary" style="width: auto;">{{ isEditMode ? 'Update' : 'Tambah' }}</button>
+                    <button v-if="isEditMode" @click="batalEdit" class="btn-text">Batal</button>
+                </div>
+            </div>
+        </div>
+    </template>
+
+    <!-- ========================================== -->
+    <!-- TEMPLATE COMPONENT 2: DO TRACKING          -->
+    <!-- ========================================== -->
+    <template id="tpl-tracking">
+        <div>
+            <h2>Tracking Delivery Order (DO)</h2>
+
+            <div class="card search-card">
+                <h3>Lacak Pesanan</h3>
+                <div class="input-row">
+                    <input type="text" v-model="searchQuery" @keyup.enter="lacakDO" @keyup.esc="resetLacak" placeholder="Ketik Nomor DO atau NIM, lalu tekan Enter (Esc untuk reset)">
+                    <button @click="lacakDO" class="btn-primary" style="width: auto;">Cari DO</button>
+                </div>
+
+                <div v-if="hasilPencarian" style="margin-top:20px;">
+                    <h4>Status: <span style="color:#0056b3;">{{ hasilPencarian.status }}</span></h4>
+                    <p><strong>No DO:</strong> {{ noDoDitemukan }} | <strong>Penerima:</strong> {{ hasilPencarian.nama }} ({{ hasilPencarian.nim }})</p>
+                    <p><strong>Ekspedisi:</strong> {{ hasilPencarian.ekspedisi }} | <strong>Tgl Kirim:</strong> {{ hasilPencarian.tanggalKirim }}</p>
+                    <p><strong>Total Harga:</strong> {{ hasilPencarian.total | currencyIDR }}</p>
+
+                    <ul class="timeline" style="margin-top:15px;">
+                        <li v-for="(jalur, idx) in hasilPencarian.perjalanan" :class="{ active: idx === hasilPencarian.perjalanan.length - 1 }">
+                            <span class="date" style="font-size:0.85em;">{{ jalur.waktu }}</span> {{ jalur.keterangan }}
+                        </li>
+                    </ul>
+
+                    <div style="margin-top:15px; border-top:1px solid #eee; padding-top:10px;">
+                        <input type="text" v-model="progressBaru" placeholder="Keterangan progress baru..." @keyup.enter="tambahProgress">
+                        <button @click="tambahProgress" class="btn-text" style="margin-top:5px;">Tambah Progress (Enter)</button>
+                    </div>
+                </div>
+                <div v-else-if="sudahDicari" style="color:red; margin-top:10px;">
+                    Data tidak ditemukan. Silakan cek kembali Nomor DO / NIM.
+                </div>
+            </div>
+
+            <div class="card form-tambah-stok">
+                <h3>Buat DO Baru</h3>
+                <form @submit.prevent="simpanDO">
+                    <div class="input-row">
+                        <input type="text" :value="generateNoDO" readonly style="background-color:#eee; font-weight:bold;" title="Ter-generate Otomatis">
+                        <input type="text" v-model="form.nim" placeholder="NIM" required>
+                        <input type="text" v-model="form.nama" placeholder="Nama" required>
+                    </div>
+                    <div class="input-row" style="margin-top:10px;">
+                        <select v-model="form.ekspedisi" required>
+                            <option value="" disabled>Pilih Ekspedisi</option>
+                            <option v-for="eks in ekspedisiList" :value="eks.nama">{{ eks.nama }}</option>
+                        </select>
+                        <select v-model="form.paketKode" required>
+                            <option value="" disabled>Pilih Paket</option>
+                            <option v-for="p in paketList" :value="p.kode">{{ p.kode }} - {{ p.nama }}</option>
+                        </select>
+                        <input type="date" v-model="form.tanggalKirim" required>
+                    </div>
+
+                    <div v-if="detailPaket" style="margin-top:10px; background:#e3f2fd; padding:10px; border-radius:5px;">
+                        <strong>Detail {{ detailPaket.nama }}:</strong>
+                        <ul style="margin-left: 20px;"><li v-for="isi in detailPaket.isi">{{ isi }}</li></ul>
+                        <strong>Total Harga: {{ detailPaket.harga | currencyIDR }}</strong>
+                    </div>
+
+                    <button type="submit" class="btn-primary" style="margin-top:15px;">Simpan DO</button>
+                </form>
+            </div>
+        </div>
+    </template>
+
+    <!-- URUTAN SCRIPT SANGAT PENTING -->
+    <script src="js/services/api.js"></script>
+    <script src="js/components/stock-table.js"></script>
+    <script src="js/components/do-tracking.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
